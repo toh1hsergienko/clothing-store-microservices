@@ -1,0 +1,191 @@
+
+openapi: 3.0.3
+
+info:
+  title: Inventory Service API
+  description: API микросервиса управления складскими остатками и резервированием товаров.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8002
+    description: Локальный сервер
+
+tags:
+  - name: Health
+    description: Проверка состояния сервиса
+  - name: Stock
+    description: Управление складскими остатками
+  - name: Reservations
+    description: Резервирование и освобождение товаров
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Проверить состояние сервиса
+      responses:
+        '200':
+          description: Сервис работает
+
+  /api/v1/stock:
+    post:
+      tags:
+        - Stock
+      summary: Добавить или обновить складской остаток
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockCreate'
+      responses:
+        '200':
+          description: Остаток успешно сохранен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockResponse'
+        '201':
+          description: Остаток успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockResponse'
+        '422':
+          description: Ошибка валидации входных данных
+
+  /api/v1/stock/{product_id}:
+    get:
+      tags:
+        - Stock
+      summary: Получить остаток товара
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор товара
+      responses:
+        '200':
+          description: Информация об остатке получена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockResponse'
+        '404':
+          description: Остаток товара не найден
+
+  /api/v1/reservations:
+    post:
+      tags:
+        - Reservations
+      summary: Зарезервировать товары для заказа
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationCreate'
+      responses:
+        '200':
+          description: Товары успешно зарезервированы
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+        '201':
+          description: Резервирование создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+        '409':
+          description: Недостаточно товара на складе
+        '422':
+          description: Ошибка валидации входных данных
+
+  /api/v1/reservations/{order_id}/release:
+    post:
+      tags:
+        - Reservations
+      summary: Освободить резерв товаров по заказу
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор заказа
+      responses:
+        '200':
+          description: Резерв успешно освобожден
+        '404':
+          description: Резерв не найден
+
+components:
+  schemas:
+    StockCreate:
+      type: object
+      required:
+        - product_id
+        - quantity
+      properties:
+        product_id:
+          type: integer
+          example: 1
+        quantity:
+          type: integer
+          minimum: 0
+          example: 20
+
+    StockResponse:
+      type: object
+      properties:
+        product_id:
+          type: integer
+          example: 1
+        quantity:
+          type: integer
+          example: 20
+        reserved:
+          type: integer
+          example: 3
+        available:
+          type: integer
+          example: 17
+
+    ReservationCreate:
+      type: object
+      required:
+        - order_id
+        - product_id
+        - quantity
+      properties:
+        order_id:
+          type: integer
+          example: 1001
+        product_id:
+          type: integer
+          example: 1
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+
+    ReservationResponse:
+      type: object
+      properties:
+        order_id:
+          type: integer
+          example: 1001
+        product_id:
+          type: integer
+          example: 1
+        quantity:
+          type: integer
+          example: 2
+        status:
+          type: string
+          example: RESERVED

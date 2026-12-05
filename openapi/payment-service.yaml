@@ -1,0 +1,131 @@
+
+openapi: 3.0.3
+
+info:
+  title: Payment Service API
+  description: API микросервиса обработки платежей.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8003
+    description: Локальный сервер
+
+tags:
+  - name: Health
+    description: Проверка состояния сервиса
+  - name: Payments
+    description: Обработка и получение платежей
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Проверить состояние сервиса
+      responses:
+        '200':
+          description: Сервис работает
+
+  /api/v1/payments:
+    post:
+      tags:
+        - Payments
+      summary: Создать и обработать платеж
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentCreate'
+      responses:
+        '201':
+          description: Платеж создан и обработан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '200':
+          description: Результат платежа получен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '409':
+          description: Конфликт ключа идемпотентности
+        '422':
+          description: Ошибка валидации входных данных
+
+  /api/v1/payments/{order_id}:
+    get:
+      tags:
+        - Payments
+      summary: Получить платеж по идентификатору заказа
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор заказа
+      responses:
+        '200':
+          description: Информация о платеже получена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '404':
+          description: Платеж не найден
+
+components:
+  schemas:
+    PaymentCreate:
+      type: object
+      required:
+        - order_id
+        - amount
+        - payment_method
+        - idempotency_key
+      properties:
+        order_id:
+          type: integer
+          example: 1001
+        amount:
+          type: number
+          format: float
+          minimum: 0
+          exclusiveMinimum: true
+          example: 5980
+        payment_method:
+          type: string
+          example: card
+        idempotency_key:
+          type: string
+          example: payment-order-1001
+        simulate_failure:
+          type: boolean
+          default: false
+          example: false
+
+    PaymentResponse:
+      type: object
+      properties:
+        order_id:
+          type: integer
+          example: 1001
+        amount:
+          type: number
+          format: float
+          example: 5980
+        payment_method:
+          type: string
+          example: card
+        status:
+          type: string
+          enum:
+            - SUCCEEDED
+            - FAILED
+          example: SUCCEEDED
+        idempotency_key:
+          type: string
+          example: payment-order-1001

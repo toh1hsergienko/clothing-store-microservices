@@ -1,0 +1,152 @@
+
+openapi: 3.0.3
+
+info:
+  title: Order Service API
+  description: API микросервиса оформления и управления заказами.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8004
+    description: Локальный сервер
+
+tags:
+  - name: Health
+    description: Проверка состояния сервиса
+  - name: Orders
+    description: Создание и получение заказов
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Проверить состояние сервиса
+      responses:
+        '200':
+          description: Сервис работает
+
+  /api/v1/orders:
+    post:
+      tags:
+        - Orders
+      summary: Создать заказ
+      description: >
+        Создает заказ, запрашивает информацию о товаре в Catalog Service,
+        резервирует товар через Inventory Service и инициирует оплату
+        через Payment Service.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderCreate'
+      responses:
+        '201':
+          description: Заказ успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '200':
+          description: Результат обработки заказа получен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '404':
+          description: Товар не найден
+        '409':
+          description: Недостаточно товара или конфликт идемпотентности
+        '502':
+          description: Ошибка взаимодействия с другим микросервисом
+        '422':
+          description: Ошибка валидации входных данных
+
+  /api/v1/orders/{order_id}:
+    get:
+      tags:
+        - Orders
+      summary: Получить заказ по идентификатору
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор заказа
+      responses:
+        '200':
+          description: Информация о заказе получена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '404':
+          description: Заказ не найден
+
+components:
+  schemas:
+    OrderCreate:
+      type: object
+      required:
+        - product_id
+        - quantity
+        - payment_method
+        - idempotency_key
+      properties:
+        product_id:
+          type: integer
+          example: 1
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+        payment_method:
+          type: string
+          example: card
+        idempotency_key:
+          type: string
+          example: order-1001
+        simulate_payment_failure:
+          type: boolean
+          default: false
+          example: false
+
+    OrderResponse:
+      type: object
+      properties:
+        order_id:
+          type: integer
+          example: 1001
+        product_id:
+          type: integer
+          example: 1
+        product_name:
+          type: string
+          example: Футболка базовая
+        quantity:
+          type: integer
+          example: 2
+        amount:
+          type: number
+          format: float
+          example: 5980
+        payment_method:
+          type: string
+          example: card
+        status:
+          type: string
+          enum:
+            - PENDING
+            - CONFIRMED
+            - CANCELLED
+          example: CONFIRMED
+        payment_status:
+          type: string
+          enum:
+            - NOT_STARTED
+            - SUCCEEDED
+            - FAILED
+            - ERROR
+          example: SUCCEEDED

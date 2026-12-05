@@ -1,0 +1,141 @@
+
+openapi: 3.0.3
+
+info:
+  title: Catalog Service API
+  description: API микросервиса каталога товаров магазина одежды.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8001
+    description: Локальный сервер
+
+tags:
+  - name: Products
+    description: Операции с товарами
+
+paths:
+  /api/v1/products:
+    get:
+      tags:
+        - Products
+      summary: Получить список товаров
+      parameters:
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Фильтр по размеру
+        - name: color
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Фильтр по цвету
+        - name: brand
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Фильтр по бренду
+      responses:
+        '200':
+          description: Список товаров успешно получен
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductResponse'
+
+    post:
+      tags:
+        - Products
+      summary: Добавить новый товар
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreate'
+      responses:
+        '201':
+          description: Товар успешно создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Ошибка валидации входных данных
+
+  /api/v1/products/{product_id}:
+    get:
+      tags:
+        - Products
+      summary: Получить товар по идентификатору
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Идентификатор товара
+      responses:
+        '200':
+          description: Товар найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '404':
+          description: Товар не найден
+
+components:
+  schemas:
+    ProductCreate:
+      type: object
+      required:
+        - name
+        - brand
+        - category
+        - price
+        - color
+        - size
+      properties:
+        name:
+          type: string
+          example: Футболка базовая
+        brand:
+          type: string
+          example: Nike
+        category:
+          type: string
+          example: Футболки
+        price:
+          type: number
+          format: float
+          exclusiveMinimum: true
+          minimum: 0
+          example: 2990
+        color:
+          type: string
+          example: Черный
+        size:
+          type: string
+          example: M
+        description:
+          type: string
+          nullable: true
+          example: Базовая хлопковая футболка
+
+    ProductResponse:
+      allOf:
+        - $ref: '#/components/schemas/ProductCreate'
+        - type: object
+          required:
+            - id
+          properties:
+            id:
+              type: integer
+              example: 1
