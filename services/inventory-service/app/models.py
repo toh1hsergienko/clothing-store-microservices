@@ -39,3 +39,19 @@ class Reservation(Base):
             name="uq_order_product",
         ),
     )
+
+
+class ProcessedEvent(Base):
+    """Хранит события RabbitMQ, которые уже обработаны."""
+
+    __tablename__ = "processed_events"
+
+    event_id = Column(
+        String(100),
+        primary_key=True,
+    )
+
+    event_type = Column(
+        String(100),
+        nullable=False,
+    )

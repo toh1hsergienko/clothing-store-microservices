@@ -1,5 +1,12 @@
 
-from fastapi import FastAPI, Depends, HTTPException
+import uuid
+import logging
+from contextlib import asynccontextmanager
+
+import aio_pika
+from aio_pika import ExchangeType, Message, DeliveryMode
+
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
@@ -7,15 +14,124 @@ from .models import Payment
 from .schemas import PaymentCreate, PaymentResponse
 
 
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
 Base.metadata.create_all(bind=engine)
+
+
+# =====================================================
+# RabbitMQ configuration
+# =====================================================
+
+RABBITMQ_URL = "amqp://guest:guest@localhost:5672/"
+EXCHANGE_NAME = "clothing.events"
+
+rabbitmq_connection = None
+rabbitmq_channel = None
+rabbitmq_exchange = None
+
+
+# =====================================================
+# RabbitMQ lifecycle
+# =====================================================
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    global rabbitmq_connection
+    global rabbitmq_channel
+    global rabbitmq_exchange
+
+    try:
+        rabbitmq_connection = await aio_pika.connect_robust(
+            RABBITMQ_URL
+        )
+
+        rabbitmq_channel = await rabbitmq_connection.channel()
+
+        rabbitmq_exchange = await rabbitmq_channel.declare_exchange(
+            EXCHANGE_NAME,
+            ExchangeType.TOPIC,
+            durable=True,
+        )
+
+        logger.info("Payment Service connected to RabbitMQ")
+
+    except Exception:
+        logger.exception("Failed to connect to RabbitMQ")
+        raise
+
+    try:
+        yield
+
+    finally:
+        if rabbitmq_connection and not rabbitmq_connection.is_closed:
+            await rabbitmq_connection.close()
+
+        rabbitmq_connection = None
+        rabbitmq_channel = None
+        rabbitmq_exchange = None
+
+        logger.info("Payment Service disconnected from RabbitMQ")
+
 
 app = FastAPI(
     title="Payment Service",
     description="Микросервис оплаты заказов магазина одежды",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 
+# =====================================================
+# RabbitMQ event publisher
+# =====================================================
+
+async def publish_payment_event(
+    event_name: str,
+    data: dict,
+):
+    """Публикует событие об изменении статуса платежа."""
+
+    if rabbitmq_exchange is None:
+        logger.error(
+            "RabbitMQ exchange is unavailable. Event: %s",
+            event_name,
+        )
+        return
+
+    try:
+        message = Message(
+            body=__import__("json").dumps(
+                data,
+                ensure_ascii=False,
+            ).encode("utf-8"),
+            content_type="application/json",
+            delivery_mode=DeliveryMode.PERSISTENT,
+        )
+
+        await rabbitmq_exchange.publish(
+            message,
+            routing_key=event_name,
+        )
+
+        logger.info(
+            "RabbitMQ: published event %s",
+            event_name,
+        )
+
+    except Exception:
+        logger.exception(
+            "Failed to publish payment event: %s",
+            event_name,
+        )
+
+
+# =====================================================
+# Create payment
+# =====================================================
 
 @app.post(
     "/api/v1/payments",
@@ -24,14 +140,18 @@ app = FastAPI(
 )
 def create_payment(
     data: PaymentCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    # Проверяем, не обрабатывался ли этот запрос ранее
+
+    # 1. Проверяем идемпотентность
+
     existing_payment = db.query(Payment).filter(
         Payment.idempotency_key == data.idempotency_key
     ).first()
 
     if existing_payment:
+
         if (
             existing_payment.order_id == data.order_id
             and existing_payment.amount == data.amount
@@ -44,7 +164,8 @@ def create_payment(
             detail="Idempotency key already used",
         )
 
-    # Проверяем, не существует ли уже платежа для заказа
+    # 2. Проверяем существование платежа для заказа
+
     order_payment = db.query(Payment).filter(
         Payment.order_id == data.order_id
     ).first()
@@ -55,11 +176,14 @@ def create_payment(
             detail="Payment already exists for this order",
         )
 
-    # Имитация работы платежного шлюза
+    # 3. Имитация работы платежного шлюза
+
     if data.simulate_failure:
         payment_status = "FAILED"
     else:
         payment_status = "SUCCEEDED"
+
+    # 4. Создаём платеж
 
     payment = Payment(
         order_id=data.order_id,
@@ -73,8 +197,37 @@ def create_payment(
     db.commit()
     db.refresh(payment)
 
+    # 5. Формируем событие
+
+    if payment_status == "SUCCEEDED":
+        event_name = "payment.completed"
+    else:
+        event_name = "payment.failed"
+
+    event_data = {
+        "event_id": str(uuid.uuid4()),
+        "event_type": event_name,
+        "payment_id": payment.id,
+        "order_id": payment.order_id,
+        "amount": payment.amount,
+        "payment_method": payment.payment_method,
+        "status": payment.status,
+    }
+
+    # 6. Публикуем событие после сохранения платежа
+
+    background_tasks.add_task(
+        publish_payment_event,
+        event_name,
+        event_data,
+    )
+
     return payment
 
+
+# =====================================================
+# Get payment
+# =====================================================
 
 @app.get(
     "/api/v1/payments/{order_id}",
@@ -84,6 +237,7 @@ def get_payment(
     order_id: str,
     db: Session = Depends(get_db),
 ):
+
     payment = db.query(Payment).filter(
         Payment.order_id == order_id
     ).first()
