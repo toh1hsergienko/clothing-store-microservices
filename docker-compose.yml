@@ -1,0 +1,116 @@
+
+services:
+  # RabbitMQ
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: clothing-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+
+  # Catalog Service
+  catalog-service:
+    build:
+      context: ./services/catalog-service
+    container_name: clothing-catalog
+    ports:
+      - "8001:8001"
+    environment:
+      DATABASE_URL: sqlite:////data/catalog.db
+    volumes:
+      - catalog_data:/data
+    restart: unless-stopped
+
+  # Inventory Service
+  inventory-service:
+    build:
+      context: ./services/inventory-service
+    container_name: clothing-inventory
+    ports:
+      - "8002:8002"
+    environment:
+      DATABASE_URL: sqlite:////data/inventory.db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    volumes:
+      - inventory_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Payment Service
+  payment-service:
+    build:
+      context: ./services/payment-service
+    container_name: clothing-payment
+    ports:
+      - "8003:8003"
+    environment:
+      DATABASE_URL: sqlite:////data/payment.db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    volumes:
+      - payment_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Order Service
+  order-service:
+    build:
+      context: ./services/order-service
+    container_name: clothing-order
+    ports:
+      - "8004:8004"
+    environment:
+      DATABASE_URL: sqlite:////data/order.db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      CATALOG_URL: http://catalog-service:8001
+      INVENTORY_URL: http://inventory-service:8002
+      PAYMENT_URL: http://payment-service:8003
+    volumes:
+      - order_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      catalog-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+    restart: unless-stopped
+
+  # API Gateway
+  gateway:
+    build:
+      context: ./gateway
+    container_name: clothing-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      CATALOG_URL: http://catalog-service:8001
+      INVENTORY_URL: http://inventory-service:8002
+      PAYMENT_URL: http://payment-service:8003
+      ORDER_URL: http://order-service:8004
+    depends_on:
+      - catalog-service
+      - inventory-service
+      - payment-service
+      - order-service
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+  catalog_data:
+  inventory_data:
+  payment_data:
+  order_data:

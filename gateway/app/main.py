@@ -1,6 +1,6 @@
 
 import logging
-
+import os
 import httpx
 
 from fastapi import FastAPI, Request, Body
@@ -18,12 +18,25 @@ app = FastAPI(
 )
 
 
+
 # Адреса микросервисов
 SERVICES = {
-    "catalog": "http://127.0.0.1:8001",
-    "inventory": "http://127.0.0.1:8002",
-    "payment": "http://127.0.0.1:8003",
-    "order": "http://127.0.0.1:8004",
+    "catalog": os.getenv(
+        "CATALOG_URL",
+        "http://127.0.0.1:8001",
+    ),
+    "inventory": os.getenv(
+        "INVENTORY_URL",
+        "http://127.0.0.1:8002",
+    ),
+    "payment": os.getenv(
+        "PAYMENT_URL",
+        "http://127.0.0.1:8003",
+    ),
+    "order": os.getenv(
+        "ORDER_URL",
+        "http://127.0.0.1:8004",
+    ),
 }
 
 

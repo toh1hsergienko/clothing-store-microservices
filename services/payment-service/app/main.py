@@ -1,6 +1,7 @@
 
 import uuid
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import aio_pika
@@ -25,13 +26,16 @@ Base.metadata.create_all(bind=engine)
 # RabbitMQ configuration
 # =====================================================
 
-RABBITMQ_URL = "amqp://guest:guest@localhost:5672/"
+RABBITMQ_URL = os.getenv(
+    "RABBITMQ_URL",
+    "amqp://guest:guest@localhost:5672/",
+)
+
 EXCHANGE_NAME = "clothing.events"
 
 rabbitmq_connection = None
 rabbitmq_channel = None
 rabbitmq_exchange = None
-
 
 # =====================================================
 # RabbitMQ lifecycle

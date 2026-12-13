@@ -1,6 +1,7 @@
 
 import uuid
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import httpx
@@ -240,11 +241,20 @@ app = FastAPI(
 # Microservices URLs
 # =====================================================
 
-CATALOG_URL = "http://127.0.0.1:8001"
+CATALOG_URL = os.getenv(
+    "CATALOG_URL",
+    "http://127.0.0.1:8001",
+)
 
-INVENTORY_URL = "http://127.0.0.1:8002"
+INVENTORY_URL = os.getenv(
+    "INVENTORY_URL",
+    "http://127.0.0.1:8002",
+)
 
-PAYMENT_URL = "http://127.0.0.1:8003"
+PAYMENT_URL = os.getenv(
+    "PAYMENT_URL",
+    "http://127.0.0.1:8003",
+)
 
 
 # =====================================================

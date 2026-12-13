@@ -1,7 +1,11 @@
 from sqlalchemy import create_engine
+import os
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-DATABASE_URL = "sqlite:///./catalog.db"
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "sqlite:///./catalog.db"
+)
 
 engine = create_engine(
     DATABASE_URL,
