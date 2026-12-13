@@ -18,8 +18,7 @@ services:
 
   # Catalog Service
   catalog-service:
-    build:
-      context: ./services/catalog-service
+    image: ghcr.io/toh1hsergienko/clothing-catalog:latest
     container_name: clothing-catalog
     ports:
       - "8001:8001"
@@ -31,8 +30,7 @@ services:
 
   # Inventory Service
   inventory-service:
-    build:
-      context: ./services/inventory-service
+    image: ghcr.io/toh1hsergienko/clothing-inventory:latest
     container_name: clothing-inventory
     ports:
       - "8002:8002"
@@ -48,8 +46,7 @@ services:
 
   # Payment Service
   payment-service:
-    build:
-      context: ./services/payment-service
+    image: ghcr.io/toh1hsergienko/clothing-payment:latest
     container_name: clothing-payment
     ports:
       - "8003:8003"
@@ -65,8 +62,7 @@ services:
 
   # Order Service
   order-service:
-    build:
-      context: ./services/order-service
+    image: ghcr.io/toh1hsergienko/clothing-order:latest
     container_name: clothing-order
     ports:
       - "8004:8004"
@@ -91,8 +87,7 @@ services:
 
   # API Gateway
   gateway:
-    build:
-      context: ./gateway
+    image: ghcr.io/toh1hsergienko/clothing-gateway:latest
     container_name: clothing-gateway
     ports:
       - "8000:8000"
